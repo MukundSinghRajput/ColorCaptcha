@@ -49,6 +49,7 @@ UNLOCKED_PERMISSIONS = {key: True for key in LOCKED_PERMISSIONS}
 @dataclass
 class Challenge:
     chat_id: int
+    chat_name: str
     user_id: int
     message_id: int
     answer: str
@@ -103,12 +104,13 @@ class TelegramBot:
         if not isinstance(chat_id, int):
             return
 
+        chat_name = self.chat_name(chat)
         for user in message.get("new_chat_members", []):
             if user.get("is_bot"):
                 continue
-            self.create_challenge(chat_id, user)
+            self.create_challenge(chat_id, chat_name, user)
 
-    def create_challenge(self, chat_id: int, user: dict[str, Any]) -> None:
+    def create_challenge(self, chat_id: int, chat_name: str, user: dict[str, Any]) -> None:
         user_id = user["id"]
         self.remove_challenge(chat_id, user_id)
 
@@ -127,8 +129,7 @@ class TelegramBot:
             },
         )
 
-        first_name = html.escape(user.get("first_name") or "there")
-        mention = f'<a href="tg://user?id={user_id}">{first_name}</a>'
+        mention = self.user_mention(user)
         text = (
             f"Welcome {mention}.\n\n"
             f"Tap <b>{answer}</b> within {CAPTCHA_SECONDS} seconds to stay in the group."
@@ -157,6 +158,7 @@ class TelegramBot:
 
         challenge = Challenge(
             chat_id=chat_id,
+            chat_name=chat_name,
             user_id=user_id,
             message_id=sent["message_id"],
             answer=answer.lower(),
@@ -247,6 +249,14 @@ class TelegramBot:
             "deleteMessage",
             {"chat_id": challenge.chat_id, "message_id": challenge.message_id},
         )
+        self.safe_call(
+            "sendMessage",
+            {
+                "chat_id": challenge.chat_id,
+                "text": f"Hello {self.user_mention(sender)} welcome to {html.escape(challenge.chat_name)}",
+                "parse_mode": "HTML",
+            },
+        )
         self.remove_challenge(challenge.chat_id, challenge.user_id)
 
     def ban_expired_challenges(self) -> None:
@@ -274,6 +284,13 @@ class TelegramBot:
         challenge = self.challenges_by_user.pop((chat_id, user_id), None)
         if challenge:
             self.challenges_by_token.pop(challenge.token, None)
+
+    def user_mention(self, user: dict[str, Any]) -> str:
+        first_name = html.escape(user.get("first_name") or "there")
+        return f'<a href="tg://user?id={user["id"]}">{first_name}</a>'
+
+    def chat_name(self, chat: dict[str, Any]) -> str:
+        return str(chat.get("title") or chat.get("username") or chat.get("first_name") or "this chat")
 
     def safe_call(self, method: str, payload: dict[str, Any]) -> Any | None:
         try:

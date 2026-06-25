@@ -1,0 +1,9 @@
+[mcp_servers.telegram-bot-api-docs]
+command = "uvx"
+args = ["telegram-bot-api-docs-mcp"]
+
+[mcp_servers.telegram-bot-api-docs.tools.get_method]
+approval_mode = "approve"
+
+[mcp_servers.telegram-bot-api-docs.tools.get_type]
+approval_mode = "approve"
